@@ -86,6 +86,7 @@ tr.hl td { background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .mini > span { display: block; height: 100%; }
 .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .remark { min-width: 220px; max-width: 520px; }
+.asset { white-space: nowrap; font-variant-numeric: tabular-nums; user-select: all; }
 .tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 13px; white-space: nowrap; border: 1px solid var(--line); }
 details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 12px; }
 .insight { margin: 0 0 12px; }
@@ -208,7 +209,7 @@ pre.line { white-space: pre-wrap; font-size: 15px; line-height: 1.6; background:
     </div>
     <div class="tablewrap tall">
       <table>
-        <thead><tr><th>Area</th><th>ร้าน</th><th>สถานะ</th><th>สาเหตุ</th><th>หมายเหตุ</th></tr></thead>
+        <thead><tr><th>Area</th><th>ร้าน</th><th>ASSET_NUM</th><th>สถานะ</th><th>สาเหตุ</th><th>หมายเหตุ</th></tr></thead>
         <tbody id="issue-table"></tbody>
       </table>
     </div>
@@ -226,7 +227,7 @@ pre.line { white-space: pre-wrap; font-size: 15px; line-height: 1.6; background:
     <pre class="line" id="line-box">—</pre>
   </section>
 
-  <p class="foot">ข้อมูลอ่านจากชีตโดยตรงทุกครั้งที่เปิดหน้า · ไม่แสดงเลข ASSET_NUM และรหัสพนักงานขาย · ฟอนต์ Sarabun (SIL Open Font License)</p>
+  <p class="foot">ข้อมูลอ่านจากชีตโดยตรงทุกครั้งที่เปิดหน้า · ไม่แสดงรหัสพนักงานขาย · ฟอนต์ Sarabun (SIL Open Font License)</p>
 </div>
 
 <script>
@@ -339,7 +340,7 @@ async function loadDetail(tab) {
   return rows.slice(1).filter((r) => txt(r[1])).map((r) => {
     const status = txt(r[8]); const flag = txt(r[13]); const remark = txt(r[9]).replace(/\s+/g, ' ');
     return {
-      region: txt(r[1]), shop_code: txt(r[2]), shop_name: txt(r[3]), appoint_date: iso(r[4]), tm_key_date: iso(r[5]),
+      region: txt(r[1]), shop_code: txt(r[2]), shop_name: txt(r[3]), appoint_date: iso(r[4]), tm_key_date: iso(r[5]), asset_num: txt(r[6]),
       status, remark, status_group: statusGroup(status), remark_reason: remarkReason(remark),
       responded: flag === '' ? (status && status !== 'Pending' ? 1 : 0) : (Number(flag) ? 1 : 0),
       connected: status === 'Connected' ? 1 : 0
@@ -507,8 +508,8 @@ function render() {
   // งานที่ยังไม่ติดตั้ง
   const it = $('issue-table'); it.replaceChildren();
   const issues = rows.filter((r) => !r.connected && (r.remark || r.responded) && (!S.group || r.status_group === S.group));
-  if (!issues.length) msgRow(it, 5, 'ไม่มีงานในตัวกรองนี้');
-  issues.forEach((r) => { const tr = el('tr'); const tag = el('span', 'tag', r.status); tag.style.borderColor = GROUP_COLOR[r.status_group]; tr.append(cell(r.region, 'muted'), cell(r.shop_name), cell(tag), cell(r.remark ? r.remark_reason : 'ไม่มีหมายเหตุ'), cell(r.remark || '—', 'remark')); it.append(tr); });
+  if (!issues.length) msgRow(it, 6, 'ไม่มีงานในตัวกรองนี้');
+  issues.forEach((r) => { const tr = el('tr'); const tag = el('span', 'tag', r.status); tag.style.borderColor = GROUP_COLOR[r.status_group]; tr.append(cell(r.region, 'muted'), cell(r.shop_name), cell(r.asset_num || '—', 'asset'), cell(tag), cell(r.remark ? r.remark_reason : 'ไม่มีหมายเหตุ'), cell(r.remark || '—', 'remark')); it.append(tr); });
 
   renderLine(tabInfo);
 }
