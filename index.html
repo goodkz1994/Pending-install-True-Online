@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pending Install TOL Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+:root, .theme-light {
+  color-scheme: light;
+  --bg: #f6f6f4; --panel: #ffffff; --fg: #141414; --muted: #5c5c5c; --line: #e3e3e0;
+  --ok: #2e8b57; --warn: #c77d14; --bad: #c8463d; --accent: #3a6fb0;
+  --grid: #ededea; --axis: #c4c4c0; --chart-muted: #cfcfcb; --chart-ref: #8db0d6;
+  --pop: #ffffff; --shadow: 0 6px 20px rgba(0,0,0,.10);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light) {
+    color-scheme: dark;
+    --bg: #0b0b0b; --panel: #151515; --fg: #f1f1f1; --muted: #a6a6a6; --line: #2b2b2b;
+    --ok: #4fbf7f; --warn: #e3a23c; --bad: #ef6b61; --accent: #6d9fdc;
+    --grid: #232323; --axis: #4a4a4a; --chart-muted: #4d4d4d; --chart-ref: #4f7fae;
+    --pop: #1c1c1c; --shadow: 0 6px 20px rgba(0,0,0,.5);
+  }
+}
+:root.theme-dark {
+  color-scheme: dark;
+  --bg: #000000; --panel: #121212; --fg: #f2f2f2; --muted: #a6a6a6; --line: #2c2c2c;
+  --ok: #4fbf7f; --warn: #e3a23c; --bad: #ef6b61; --accent: #6d9fdc;
+  --grid: #232323; --axis: #4a4a4a; --chart-muted: #4d4d4d; --chart-ref: #4f7fae;
+  --pop: #1a1a1a; --shadow: 0 6px 20px rgba(0,0,0,.5);
+}
+:root.theme-light { --bg: #ffffff; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: 'Sarabun', sans-serif; font-size: 15px; line-height: 1.5; }
+button, select, input, pre, svg text { font-family: 'Sarabun', sans-serif; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; display: flex; flex-direction: column; gap: 24px; }
+h1 { font-size: 28px; font-weight: 600; margin: 0 0 8px; }
+h2 { font-size: 19px; font-weight: 600; margin: 0 0 4px; }
+h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
+.lede { margin: 0; max-width: 75ch; }
+.sub, .note, .foot { color: var(--muted); font-size: 13px; }
+.note { margin: 0 0 12px; }
+.sub { margin: 4px 0 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; min-width: 0; }
+.bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; position: sticky; top: 0; z-index: 5; }
+.bar label, .controls label { font-size: 13px; color: var(--muted); }
+select, .btn { font: inherit; font-size: 14px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+.btn { cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-left: auto; }
+.seg .btn { border: 0; border-radius: 0; }
+.seg .btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.status-line { font-size: 13px; color: var(--muted); }
+.error { background: color-mix(in srgb, var(--bad) 12%, var(--panel)); border: 1px solid var(--bad); color: var(--fg); border-radius: 10px; padding: 12px 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.tile-label { color: var(--muted); font-size: 13px; margin: 0; }
+.tile-num { font-size: 32px; font-weight: 600; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.tile-foot { color: var(--muted); font-size: 13px; margin: 0; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.bars { display: flex; flex-direction: column; gap: 8px; }
+.srow { display: grid; grid-template-columns: minmax(130px, 1.3fr) 2fr auto; gap: 8px; align-items: center; }
+.sbar { height: 14px; background: var(--grid); border-radius: 3px; overflow: hidden; }
+.sbar > span { display: block; height: 100%; border-radius: 3px; }
+.sval { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.chart { position: relative; min-height: 280px; }
+.chart svg { display: block; width: 100%; }
+.chart text { fill: var(--muted); font-size: 12px; }
+.tip { position: absolute; pointer-events: none; background: var(--pop); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; z-index: 3; line-height: 1.5; }
+.legend { display: flex; gap: 14px; font-size: 13px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+.swl { display: inline-block; width: 14px; height: 2px; margin-right: 4px; vertical-align: middle; }
+.tablewrap { overflow: auto; max-width: 100%; }
+.tablewrap.tall { max-height: 460px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 6px 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); white-space: nowrap; }
+td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.n { text-align: right; white-space: nowrap; }
+tr.total td { font-weight: 600; border-top: 1px solid var(--muted); }
+tr.hl td { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.pct { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.mini { width: 60px; height: 8px; background: var(--grid); border-radius: 2px; overflow: hidden; flex: none; }
+.mini > span { display: block; height: 100%; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.remark { min-width: 220px; max-width: 520px; }
+.tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 13px; white-space: nowrap; border: 1px solid var(--line); }
+details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 12px; }
+.insight { margin: 0 0 12px; }
+pre.line { white-space: pre-wrap; font-size: 15px; line-height: 1.6; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin: 0; min-height: 200px; }
+.ok-text { color: var(--ok); font-size: 13px; }
+.loading { opacity: .5; transition: opacity .2s; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <h1>Pending Install TOL — <span id="month-title">—</span></h1>
+    <p class="lede" id="lede">กำลังโหลดข้อมูลจากชีต…</p>
+    <p class="sub">ข้อมูลสดจากชีต Pending Install TOL ผ่าน Google Sheets · อ่านใหม่ทุกครั้งที่เปิดหรือกดรีเฟรช · แท็บ Pending WW วันใหม่ขึ้นเองอัตโนมัติ</p>
+  </header>
+
+  <div class="bar">
+    <label for="f-area">Area</label>
+    <select id="f-area" aria-label="เลือก Area"></select>
+    <label for="f-tab">วันนัดติดตั้ง</label>
+    <select id="f-tab" aria-label="เลือกวันนัดติดตั้ง"></select>
+    <button class="btn" id="refresh" type="button">↻ รีเฟรช</button>
+    <span class="status-line" id="status">—</span>
+    <div class="seg" role="group" aria-label="สีพื้นหลัง">
+      <button class="btn" data-theme="light" aria-pressed="false" type="button">☀ ขาว</button>
+      <button class="btn" data-theme="dark" aria-pressed="false" type="button">☾ ดำ</button>
+      <button class="btn" data-theme="" aria-pressed="true" type="button">ตามระบบ</button>
+    </div>
+  </div>
+
+  <div class="error" id="error" hidden></div>
+
+  <section class="tiles">
+    <div class="card"><p class="tile-label">งานนัดติดตั้งทั้งหมด</p><p class="tile-num" id="k-total">—</p><p class="tile-foot">จาก <span id="k-shops">—</span> ร้าน</p></div>
+    <div class="card"><p class="tile-label">ติดตั้งแล้ว (Connected)</p><p class="tile-num" style="color: var(--ok)" id="k-conn">—</p><p class="tile-foot"><span id="k-conn-pct">—</span>% ของงานทั้งหมด</p></div>
+    <div class="card"><p class="tile-label">ตอบกลับแล้ว</p><p class="tile-num" id="k-resp">—</p><p class="tile-foot"><span id="k-resp-pct">—</span>% · ทุกสถานะที่ไม่ใช่ Pending</p></div>
+    <div class="card"><p class="tile-label">ยังไม่ตอบกลับ (Pending)</p><p class="tile-num" style="color: var(--warn)" id="k-noresp">—</p><p class="tile-foot">งานที่ยังไม่มีการอัปเดตสถานะ</p></div>
+  </section>
+
+  <section class="card" id="daily-trend">
+    <h2>Daily Trend</h2>
+    <p class="note">ตามวันนัดติดตั้ง: จากตารางสรุปด้านบนของทุกแท็บ Pending WW · ตามวันที่สร้างคำสั่ง: จากรายการงานของแท็บที่เลือก · โหมดอัตโนมัติแสดงตามวันนัดเมื่อมีมากกว่า 1 วัน</p>
+    <div class="controls">
+      <label for="f-axis">แกนวันที่</label>
+      <select id="f-axis">
+        <option value="">อัตโนมัติ</option>
+        <option value="appoint">วันนัดติดตั้ง (ทุกแท็บ)</option>
+        <option value="tmkey">วันที่สร้างคำสั่ง (TM_KEY_DAY)</option>
+      </select>
+    </div>
+    <div class="legend"><span><i class="sw" style="background: var(--ok)"></i>ติดตั้งแล้ว</span><span><i class="sw" style="background: var(--chart-ref)"></i>ตอบกลับแล้ว ยังไม่ติดตั้ง</span><span><i class="sw" style="background: var(--chart-muted)"></i>ยังไม่ตอบกลับ</span><span><i class="swl" style="background: var(--fg)"></i>% ติดตั้ง (แกนขวา)</span></div>
+    <div class="chart" id="trend-chart"></div>
+  </section>
+
+  <section class="card" id="status-analysis">
+    <h2>วิเคราะห์สถานะและการตอบกลับ (Remark)</h2>
+    <p class="insight" id="insight">—</p>
+    <div class="two">
+      <div><h3>สถานะงาน (5 กลุ่ม)</h3><div class="bars" id="status-bars"></div></div>
+      <div><h3>สาเหตุจากหมายเหตุ · งานที่ยังไม่ติดตั้ง</h3><div class="bars" id="reason-bars"></div></div>
+    </div>
+    <h3>สาเหตุ × สถานะในชีต</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>สาเหตุ</th><th class="n">งาน</th><th class="n">เลื่อนนัด / รอดำเนินการ</th><th class="n">ยกเลิก</th><th class="n">ติดต่อไม่ได้</th><th class="n">ยัง Pending</th></tr></thead>
+        <tbody id="reason-table"></tbody>
+      </table>
+    </div>
+    <details>
+      <summary>สถานะย่อยตามชีต และวิธีจัดหมวดสาเหตุ</summary>
+      <div class="tablewrap"><table><thead><tr><th>สถานะ</th><th>กลุ่ม</th><th class="n">งาน</th></tr></thead><tbody id="status-detail"></tbody></table></div>
+      <p class="note" style="margin-top: 8px">สาเหตุจัดหมวดจากคำสำคัญในคอลัมน์ Remark เช่น “ฝนตก/ไฟดับ” → สภาพอากาศ, “ระยะสาย/แนวเสา/หน้างาน” → อุปสรรคหน้างาน, “ขอเลื่อน/ไม่สะดวก/ติดธุระ” → ลูกค้าไม่สะดวก, หมายเหตุที่มีแค่วันนัดใหม่ → เลื่อนนัด (ไม่ระบุสาเหตุ)</p>
+    </details>
+  </section>
+
+  <section class="card" id="monthly-summary">
+    <h2>Monthly Summary</h2>
+    <p class="note">ดึงตรงจากแท็บ Monthly Summary ในชีต (แถว Total คำนวณจากตัวเลขในตาราง) · % Connect = Connected ÷ งานทั้งหมด · % การตอบกลับ = งานที่ไม่ใช่ Pending ÷ งานทั้งหมด</p>
+    <div class="controls">
+      <label for="f-sort">เรียงตาม</label>
+      <select id="f-sort">
+        <option value="order">ลำดับตามชีต</option>
+        <option value="no_response">ค้างตอบกลับมากสุด</option>
+        <option value="pct_connect">% ติดตั้ง น้อย → มาก</option>
+        <option value="pct_response">% ตอบกลับ น้อย → มาก</option>
+      </select>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Area</th><th class="n">Pending Install</th><th class="n">Total Connect</th><th class="n">% Connect</th><th class="n">ตอบกลับ</th><th class="n">% การตอบกลับ</th><th class="n">ยังไม่ตอบกลับ</th></tr></thead>
+        <tbody id="monthly-table"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="by-shop">
+    <h2>ร้านที่มีงานค้างตอบกลับ</h2>
+    <p class="note">เรียงตามจำนวนงานที่ยังไม่ตอบกลับ</p>
+    <div class="controls"><label><input type="checkbox" id="f-onlypending" checked> เฉพาะร้านที่ยังมีงานค้าง</label></div>
+    <div class="tablewrap tall">
+      <table>
+        <thead><tr><th>ร้าน</th><th>Area</th><th class="n">งานทั้งหมด</th><th class="n">ติดตั้งแล้ว</th><th class="n">ยังไม่ตอบกลับ</th></tr></thead>
+        <tbody id="shop-table"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="issues">
+    <h2>รายละเอียดงานที่ยังไม่ติดตั้ง พร้อมหมายเหตุ</h2>
+    <p class="note">งานที่ตอบกลับแล้วแต่ยังไม่ได้ติดตั้ง และงาน Pending ที่มีหมายเหตุ</p>
+    <div class="controls">
+      <label for="f-group">กลุ่มสถานะ</label>
+      <select id="f-group">
+        <option value="">ทุกกลุ่ม</option>
+        <option value="เลื่อนนัด / รอดำเนินการ">เลื่อนนัด / รอดำเนินการ</option>
+        <option value="ยกเลิก">ยกเลิก</option>
+        <option value="ติดต่อลูกค้าไม่ได้">ติดต่อลูกค้าไม่ได้</option>
+        <option value="ยังไม่ตอบกลับ">ยังไม่ตอบกลับ (มีหมายเหตุ)</option>
+      </select>
+    </div>
+    <div class="tablewrap tall">
+      <table>
+        <thead><tr><th>Area</th><th>ร้าน</th><th>สถานะ</th><th>สาเหตุ</th><th>หมายเหตุ</th></tr></thead>
+        <tbody id="issue-table"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="line-text">
+    <h2>Text for LINE</h2>
+    <p class="note">ข้อความสรุปพร้อมส่ง ใช้วันที่เลือกด้านบน เลือก Area ได้</p>
+    <div class="controls">
+      <label for="f-line-area">Area</label>
+      <select id="f-line-area"></select>
+      <button class="btn" id="copy" type="button">คัดลอกข้อความ</button>
+      <span class="ok-text" id="copied" hidden>คัดลอกแล้ว</span>
+    </div>
+    <pre class="line" id="line-box">—</pre>
+  </section>
+
+  <p class="foot">ข้อมูลอ่านจากชีตโดยตรงทุกครั้งที่เปิดหน้า · ไม่แสดงเลข ASSET_NUM และรหัสพนักงานขาย · ฟอนต์ Sarabun (SIL Open Font License)</p>
+</div>
+
+<script>
+/* ===== ตั้งค่า ===== */
+const CONFIG = {
+  sheetId: '1Tm3pmXFDUVmFAycoiSbA312BYwe6Pj6h2x-8ZSdUT8A',
+  tabPrefix: 'Pending WW',          // ชื่อแท็บรายวัน เช่น "Pending WW 1 December"
+  summaryRange: 'E1:J18',           // ตารางสรุปรายภาคด้านบนของแท็บรายวัน
+  detailRange: 'B19:O3000',         // ตารางรายการงาน (แถวหัวตาราง SOURCES อยู่แถว 19)
+  monthlyTab: 'Monthly Summary',
+  monthlyRange: 'B5:G40',
+  defaultLineArea: 'BMA IV - South East',
+  autoRefreshMinutes: 10
+};
+
+/* ===== ข้อมูล ===== */
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const thDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return d ? `${d} ${TH_M[m - 1]} ${y}` : `${TH_M[m - 1]} ${y}`; };
+const fmt = d3.format(',');
+const pct1 = (v) => d3.format('.1f')(v);
+const pct2 = (v) => d3.format('.2f')(v);
+const txt = (v) => String(v == null ? '' : v).trim();
+const num = (v) => Number(txt(v).replace(/[,%\s]/g, ''));
+
+function parseCSV(s) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; }
+    else if (c !== '\r') f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+
+async function sheetCSV(sheet, range) {
+  const url = `https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(sheet)}&range=${range}`;
+  const r = await fetch(url, { cache: 'no-store' });
+  const t = await r.text();
+  if (!r.ok || /^\s*</.test(t)) throw new Error('ACCESS');
+  return parseCSV(t);
+}
+
+// หาแท็บรายวันจากชื่อ: ถ้าไม่มีแท็บ Google จะส่งแท็บแรกกลับมา จึงเช็กว่าหัวตารางเป็น "As of <วัน>" ตรงกัน
+async function findDayTabs() {
+  const now = new Date();
+  const months = [new Date(now.getFullYear(), now.getMonth() - 1, 1), new Date(now.getFullYear(), now.getMonth(), 1)];
+  const probes = [];
+  months.forEach((m) => {
+    const last = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    for (let d = 1; d <= last; d++) {
+      const date = new Date(m.getFullYear(), m.getMonth(), d);
+      if (date > new Date(now.getTime() + 2 * 864e5)) continue;
+      probes.push({ title: `${CONFIG.tabPrefix} ${d} ${MONTHS_EN[m.getMonth()]}`, day: d, iso: `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}` });
+    }
+  });
+  const found = [];
+  const queue = probes.slice();
+  async function worker() {
+    while (queue.length) {
+      const p = queue.shift();
+      try {
+        const rows = await sheetCSV(p.title, CONFIG.summaryRange);
+        const h = rows[0] || [];
+        const m = txt(h[1]).match(/As of\s+(\d{1,2})\b/i);
+        if (txt(h[0]) === 'Area' && m && Number(m[1]) === p.day) {
+          const regions = rows.slice(1).filter((r) => txt(r[0]) && isFinite(num(r[1])) && txt(r[1]) !== '')
+            .map((r) => ({ region: txt(r[0]), total: num(r[1]), connected: num(r[2]) || 0, responded: num(r[4]) || 0 }));
+          found.push({ ...p, regions });
+        }
+      } catch (e) { if (e.message === 'ACCESS') throw e; }
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return found.sort((a, b) => a.iso.localeCompare(b.iso));
+}
+
+async function loadMonthly() {
+  const rows = await sheetCSV(CONFIG.monthlyTab, CONFIG.monthlyRange);
+  if (txt((rows[0] || [])[0]) !== 'Area') return null;
+  return rows.slice(1).filter((r) => txt(r[0]) && !/^total$/i.test(txt(r[0])) && txt(r[1]) !== '' && isFinite(num(r[1])))
+    .map((r, i) => ({ region: txt(r[0]), order: i + 1, total: num(r[1]), connected: num(r[2]), responded: num(r[4]) }));
+}
+
+const iso = (s) => { const m = txt(s).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : ''; };
+const statusGroup = (s) => s === 'Connected' ? 'ติดตั้งแล้ว'
+  : (!s || s === 'Pending') ? 'ยังไม่ตอบกลับ'
+  : /ติดต่อลูกค้าไม่ได้/.test(s) ? 'ติดต่อลูกค้าไม่ได้'
+  : (/ยกเลิก|Cancel/i.test(s) && !/สร้าง Order ใหม่/.test(s)) ? 'ยกเลิก'
+  : 'เลื่อนนัด / รอดำเนินการ';
+const RULES = [
+  ['นอกพื้นที่ / พิกัดไม่ถูกต้อง', 'พิกัดที่ถูกต้องอยู่นอก|ค่าพิกัดบ้านไม่ถูกต้อง|นอกพื้นที่'],
+  ['ปัญหา Order / โปรโมชั่น', 'ยกเลิก Order เดิม|สร้าง ออเดอร์ใหม่|ออก Order ผ่าน Sale|ออก order ช้า'],
+  ['ลูกค้ายกเลิก / เปลี่ยนใจ', 'ยกเลิก|เปลี่ยนใจ|AIS|ค่ายเก่า'],
+  ['สภาพอากาศ / ไฟดับ', 'ฝน|ไฟดับ'],
+  ['อุปสรรคหน้างาน / ระยะสาย', 'หน้างาน|ระยะสาย|สายเกิน|แนวเสา|เสาไม้|ต้นไม้|Underground|ทางรถไฟ|คู่สาย|ค่าสัญญาณ|ไม่สามารถติดตั้ง|รออนุมัติสาย|แนวสาย|ไม่สะดวกเข้า|พื้นที่ห่างไกล'],
+  ['ติดต่อลูกค้าไม่ได้', '^ติดต่อลูกค้าไม่ได้|โทรไม่ติด'],
+  ['ลูกค้าไม่สะดวก / ขอเลื่อนนัด', 'ไม่สะดวก|ติดธุ|ติดงาน|ไม่อยู่บ้าน|ลูกค้าขอเลื่อน|ลค ขอเลื่อน|ลูกค้าเลื่อน|ลูกค้าแจ้งเลื่อน|ขอเลื่อนเป็น|ไม่มีคนอยู่|น้ำท่วม|ทำสัญญา|สะดวกให้ช่าง|ไปทำธุระ'],
+  ['อยู่ระหว่างติดตั้ง / ช่างนัดแล้ว', 'กำลังติดตั้ง|ระหว่างติดตั้ง|ช่างนัด|Accepted|Handling']
+].map(([n, p]) => [n, new RegExp(p, 'i')]);
+const remarkReason = (rm) => { if (!rm) return 'ไม่มีหมายเหตุ'; for (const [n, re] of RULES) if (re.test(rm)) return n; return 'เลื่อนนัด (ไม่ระบุสาเหตุ)'; };
+
+async function loadDetail(tab) {
+  const rows = await sheetCSV(tab, CONFIG.detailRange);
+  if (txt((rows[0] || [])[0]) !== 'SOURCES') throw new Error('HEADER');
+  return rows.slice(1).filter((r) => txt(r[1])).map((r) => {
+    const status = txt(r[8]); const flag = txt(r[13]); const remark = txt(r[9]).replace(/\s+/g, ' ');
+    return {
+      region: txt(r[1]), shop_code: txt(r[2]), shop_name: txt(r[3]), appoint_date: iso(r[4]), tm_key_date: iso(r[5]),
+      status, remark, status_group: statusGroup(status), remark_reason: remarkReason(remark),
+      responded: flag === '' ? (status && status !== 'Pending' ? 1 : 0) : (Number(flag) ? 1 : 0),
+      connected: status === 'Connected' ? 1 : 0
+    };
+  });
+}
+
+/* ===== สถานะหน้า ===== */
+const S = { tabs: [], monthly: null, detail: [], area: '', tab: '', tabChosen: false, axis: '', sort: 'order', onlyPending: true, group: '', lineArea: CONFIG.defaultLineArea, loadedAt: null };
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const cell = (v, cls) => { const c = el('td', cls); if (v instanceof Node) c.append(v); else c.textContent = v; return c; };
+const msgRow = (tb, n, text) => { const tr = el('tr'); const td = el('td', 'muted', text); td.colSpan = n; tr.append(td); tb.append(tr); };
+const GROUP_COLOR = { 'ติดตั้งแล้ว': 'var(--ok)', 'เลื่อนนัด / รอดำเนินการ': 'var(--chart-ref)', 'ติดต่อลูกค้าไม่ได้': 'var(--warn)', 'ยกเลิก': 'var(--bad)', 'ยังไม่ตอบกลับ': 'var(--chart-muted)' };
+
+/* ===== คำนวณ ===== */
+const areaRows = () => S.detail.filter((r) => !S.area || r.region === S.area);
+function kpi(rows) {
+  const total = rows.length, connected = rows.filter((r) => r.connected).length, responded = rows.filter((r) => r.responded).length;
+  return {
+    total, connected, responded, no_response: total - responded,
+    open_responded: rows.filter((r) => r.responded && !r.connected).length,
+    open_with_remark: rows.filter((r) => r.responded && !r.connected && r.remark).length,
+    shops: new Set(rows.map((r) => r.shop_code)).size,
+    pct_connect: total ? connected / total * 100 : 0, pct_response: total ? responded / total * 100 : 0
+  };
+}
+function monthly() {
+  const list = (S.monthly || []).map((r) => ({ ...r }));
+  if (!list.length) return [];
+  const tot = { region: 'Total', order: 999, total: d3.sum(list, (r) => r.total), connected: d3.sum(list, (r) => r.connected), responded: d3.sum(list, (r) => r.responded) };
+  return [...list, tot].map((o) => ({ ...o, no_response: o.total - o.responded, pct_connect: o.total ? o.connected / o.total * 100 : 0, pct_response: o.total ? o.responded / o.total * 100 : 0 }));
+}
+function reasons(rows) {
+  const open = rows.filter((r) => !r.connected && (r.remark || r.responded));
+  const m = new Map();
+  open.forEach((r) => {
+    const k = r.remark ? r.remark_reason : 'ไม่มีหมายเหตุ';
+    if (!m.has(k)) m.set(k, { reason: k, count: 0, reschedule: 0, cancel: 0, unreachable: 0, pending: 0 });
+    const o = m.get(k); o.count++;
+    if (r.status_group === 'เลื่อนนัด / รอดำเนินการ') o.reschedule++; else if (r.status_group === 'ยกเลิก') o.cancel++; else if (r.status_group === 'ติดต่อลูกค้าไม่ได้') o.unreachable++; else o.pending++;
+  });
+  return [...m.values()].map((o) => ({ ...o, pct: open.length ? o.count / open.length * 100 : 0 }))
+    .sort((a, b) => (a.reason === 'ไม่มีหมายเหตุ') - (b.reason === 'ไม่มีหมายเหตุ') || b.count - a.count);
+}
+function trend() {
+  const axis = S.axis || (S.tabs.length > 1 ? 'appoint' : 'tmkey');
+  if (axis === 'appoint') {
+    const want = S.area || 'Total';
+    return S.tabs.map((t) => {
+      const r = t.regions.find((x) => (want === 'Total' ? /^total$/i.test(x.region) : x.region === want));
+      if (!r) return null;
+      return { date: t.iso, total: r.total, connected: r.connected, responded_open: Math.max(0, r.responded - r.connected), no_response: Math.max(0, r.total - r.responded), pct_connect: r.total ? r.connected / r.total * 100 : 0 };
+    }).filter(Boolean);
+  }
+  const m = new Map();
+  areaRows().forEach((r) => {
+    if (!m.has(r.tm_key_date)) m.set(r.tm_key_date, { date: r.tm_key_date, total: 0, connected: 0, responded_open: 0, no_response: 0 });
+    const o = m.get(r.tm_key_date); o.total++;
+    if (r.connected) o.connected++; else if (r.responded) o.responded_open++; else o.no_response++;
+  });
+  return [...m.values()].filter((o) => o.date).sort((a, b) => a.date.localeCompare(b.date)).map((o) => ({ ...o, pct_connect: o.connected / o.total * 100 }));
+}
+
+/* ===== วาด ===== */
+function barRows(container, data, labelKey, colorFn) {
+  container.replaceChildren();
+  const max = d3.max(data, (d) => d.count) || 1;
+  data.forEach((d) => {
+    const row = el('div', 'srow');
+    const bar = el('div', 'sbar'); const fill = el('span'); fill.style.width = (d.count / max * 100) + '%'; fill.style.background = colorFn(d); bar.append(fill);
+    const val = el('span', 'sval'); val.append(el('b', null, fmt(d.count)), el('span', 'muted', ` · ${pct1(d.pct)}%`));
+    row.append(el('span', null, d[labelKey]), bar, val); container.append(row);
+  });
+}
+
+function drawTrend() {
+  const box = $('trend-chart'); box.replaceChildren();
+  const data = trend();
+  if (!data.length) { box.textContent = 'ไม่มีข้อมูล'; return; }
+  const W = box.clientWidth || 400, H = 280, m = { t: 20, r: 40, b: 28, l: 34 };
+  const parse = d3.utcParse('%Y-%m-%d'), lab = d3.utcFormat('%-d/%-m');
+  const x = d3.scaleBand().domain(data.map((d) => d.date)).range([m.l, W - m.r]).padding(0.25);
+  const y = d3.scaleLinear().domain([0, d3.max(data, (d) => d.total) || 1]).nice().range([H - m.b, m.t]);
+  const y2 = d3.scaleLinear().domain([0, 100]).range([H - m.b, m.t]);
+  const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'จำนวนงานรายวันและเปอร์เซ็นต์ติดตั้ง');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.l - m.r)))
+    .call((g) => { g.select('.domain').remove(); g.selectAll('line').style('stroke', 'var(--grid)'); });
+  svg.append('g').attr('transform', `translate(${W - m.r},0)`).call(d3.axisRight(y2).ticks(4).tickFormat((v) => v + '%'))
+    .call((g) => { g.select('.domain').remove(); g.selectAll('line').remove(); });
+  const every = Math.max(1, Math.ceil(data.length / Math.max(2, Math.floor((W - m.l - m.r) / 40))));
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`)
+    .call(d3.axisBottom(x).tickFormat((d, i) => (i % every === 0 || i === data.length - 1) ? lab(parse(d)) : '').tickSizeOuter(0))
+    .call((g) => { g.select('.domain').style('stroke', 'var(--axis)'); g.selectAll('line').style('stroke', 'var(--axis)'); });
+  const segs = [['connected', 'var(--ok)'], ['responded_open', 'var(--chart-ref)'], ['no_response', 'var(--chart-muted)']];
+  const g = svg.append('g');
+  data.forEach((d) => { let acc = 0; segs.forEach(([k, col]) => { const v = d[k]; if (!v) return; g.append('rect').attr('x', x(d.date)).attr('width', x.bandwidth()).attr('y', y(acc + v)).attr('height', y(acc) - y(acc + v)).style('fill', col); acc += v; }); });
+  svg.append('path').datum(data).attr('d', d3.line().x((d) => x(d.date) + x.bandwidth() / 2).y((d) => y2(d.pct_connect))).style('fill', 'none').style('stroke', 'var(--fg)').style('stroke-width', 1.5);
+  svg.append('g').selectAll('circle').data(data).join('circle').attr('cx', (d) => x(d.date) + x.bandwidth() / 2).attr('cy', (d) => y2(d.pct_connect)).attr('r', 3).style('fill', 'var(--fg)');
+  if (x.bandwidth() > 14) svg.append('g').selectAll('text').data(data.filter((d) => d.total >= 5 || data.length < 6)).join('text').attr('x', (d) => x(d.date) + x.bandwidth() / 2).attr('y', (d) => y(d.total) - 4).attr('text-anchor', 'middle').text((d) => d.total);
+  const tip = el('div', 'tip'); tip.hidden = true; box.append(tip);
+  svg.append('g').selectAll('rect').data(data).join('rect').attr('x', (d) => x(d.date) - x.step() * x.padding() / 2).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
+    .on('pointerenter pointermove', (ev, d) => {
+      tip.hidden = false; tip.replaceChildren();
+      [thDate(d.date), `ทั้งหมด ${d.total} งาน`, `ติดตั้งแล้ว ${d.connected} (${pct1(d.pct_connect)}%)`, `ตอบกลับ ยังไม่ติดตั้ง ${d.responded_open}`, `ยังไม่ตอบกลับ ${d.no_response}`]
+        .forEach((t, i) => { const dv = el('div', null, t); if (i === 0) dv.style.fontWeight = '600'; tip.append(dv); });
+      const [px] = d3.pointer(ev, box); tip.style.left = Math.max(0, Math.min(px + 12, box.clientWidth - tip.offsetWidth)) + 'px'; tip.style.top = m.t + 'px';
+    })
+    .on('pointerleave', () => { tip.hidden = true; });
+}
+
+function render() {
+  const rows = areaRows();
+  const k = kpi(rows);
+  const tabInfo = S.tabs.find((t) => t.title === S.tab);
+  $('month-title').textContent = tabInfo ? `${TH_M[Number(tabInfo.iso.slice(5, 7)) - 1]} ${tabInfo.iso.slice(0, 4)}` : '—';
+  $('k-total').textContent = fmt(k.total); $('k-shops').textContent = fmt(k.shops);
+  $('k-conn').textContent = fmt(k.connected); $('k-conn-pct').textContent = pct1(k.pct_connect);
+  $('k-resp').textContent = fmt(k.responded); $('k-resp-pct').textContent = pct1(k.pct_response);
+  $('k-noresp').textContent = fmt(k.no_response);
+
+  const mon = monthly();
+  const worst = mon.filter((d) => d.region !== 'Total').sort((a, b) => b.no_response - a.no_response)[0];
+  $('lede').textContent = `${S.area || 'ทุกภาค'}${tabInfo ? ` (นัด ${thDate(tabInfo.iso)})` : ''}: ติดตั้งแล้ว ${fmt(k.connected)} จาก ${fmt(k.total)} งาน (${pct1(k.pct_connect)}%) และยังไม่มีการตอบกลับอีก ${fmt(k.no_response)} งาน`
+    + (!S.area && worst ? ` โดยภาคที่ค้างตอบกลับมากที่สุดทั้งเดือนคือ ${worst.region} (${fmt(worst.no_response)} งาน)` : '');
+
+  // สถานะ 5 กลุ่ม
+  const order = ['ติดตั้งแล้ว', 'เลื่อนนัด / รอดำเนินการ', 'ติดต่อลูกค้าไม่ได้', 'ยกเลิก', 'ยังไม่ตอบกลับ'];
+  barRows($('status-bars'), order.map((g) => { const c = rows.filter((r) => r.status_group === g).length; return { group: g, count: c, pct: rows.length ? c / rows.length * 100 : 0 }; }), 'group', (d) => GROUP_COLOR[d.group]);
+  const rs = reasons(rows);
+  if (rs.length) barRows($('reason-bars'), rs, 'reason', (d) => d.reason === 'ไม่มีหมายเหตุ' ? 'var(--chart-muted)' : 'var(--accent)');
+  else $('reason-bars').textContent = 'ไม่มีงานที่ตอบกลับแล้วแต่ยังไม่ติดตั้ง';
+  const rt = $('reason-table'); rt.replaceChildren();
+  rs.forEach((d) => { const z = (v) => (v ? fmt(v) : '·'); const tr = el('tr'); tr.append(cell(d.reason), cell(fmt(d.count), 'n'), cell(z(d.reschedule), 'n'), cell(z(d.cancel), 'n'), cell(z(d.unreachable), 'n'), cell(z(d.pending), 'n')); rt.append(tr); });
+  if (!rs.length) msgRow(rt, 6, 'ไม่มีข้อมูล');
+  const real = rs.filter((d) => d.reason !== 'ไม่มีหมายเหตุ');
+  $('insight').textContent = `งานที่ตอบกลับแล้วแต่ยังไม่ติดตั้งมี ${fmt(k.open_responded)} งาน มีหมายเหตุอธิบาย ${fmt(k.open_with_remark)} งาน`
+    + (real[0] ? ` สาเหตุอันดับแรกคือ “${real[0].reason}” (${fmt(real[0].count)} งาน)` : '')
+    + (real[1] ? ` รองลงมาคือ “${real[1].reason}” (${fmt(real[1].count)} งาน)` : '')
+    + ` ส่วนงานที่ยังไม่ตอบกลับเลยมี ${fmt(k.no_response)} งาน ต้องติดตามกับร้านเป็นอันดับแรก`;
+  const sd = $('status-detail'); sd.replaceChildren();
+  d3.rollups(rows, (v) => v.length, (r) => r.status).sort((a, b) => b[1] - a[1]).forEach(([s, c]) => { const tr = el('tr'); tr.append(cell(s), cell(statusGroup(s), 'muted'), cell(fmt(c), 'n')); sd.append(tr); });
+
+  drawTrend();
+
+  // Monthly
+  const mt = $('monthly-table'); mt.replaceChildren();
+  if (!mon.length) msgRow(mt, 7, 'อ่านแท็บ Monthly Summary ไม่ได้');
+  const body = mon.filter((d) => d.region !== 'Total').sort((a, b) => S.sort === 'order' ? a.order - b.order : S.sort === 'no_response' ? b.no_response - a.no_response : a[S.sort] - b[S.sort]);
+  const mini = (v, color) => { const w = el('div', 'pct'); const b = el('span', 'mini'); const f = el('span'); f.style.width = Math.min(100, v) + '%'; f.style.background = color; b.append(f); w.append(b, el('span', null, pct2(v))); return w; };
+  [...body, ...mon.filter((d) => d.region === 'Total')].forEach((d) => {
+    const tr = el('tr', d.region === 'Total' ? 'total' : (S.area && d.region === S.area ? 'hl' : null));
+    tr.append(cell(d.region), cell(fmt(d.total), 'n'), cell(fmt(d.connected), 'n'), cell(mini(d.pct_connect, 'var(--ok)'), 'n'), cell(fmt(d.responded), 'n'), cell(mini(d.pct_response, 'var(--accent)'), 'n'), cell(fmt(d.no_response), 'n'));
+    mt.append(tr);
+  });
+
+  // ร้าน
+  const shops = new Map();
+  rows.forEach((r) => { if (!shops.has(r.shop_code)) shops.set(r.shop_code, { shop_name: r.shop_name, region: r.region, total: 0, connected: 0, no_response: 0 }); const o = shops.get(r.shop_code); o.total++; o.connected += r.connected; o.no_response += 1 - r.responded; });
+  const st = $('shop-table'); st.replaceChildren();
+  const shopList = [...shops.values()].filter((d) => !S.onlyPending || d.no_response > 0).sort((a, b) => b.no_response - a.no_response || b.total - a.total);
+  if (!shopList.length) msgRow(st, 5, 'ไม่มีร้านที่มีงานค้าง');
+  shopList.forEach((d) => { const tr = el('tr'); const nr = cell(fmt(d.no_response), 'n'); if (d.no_response > 0) nr.style.color = 'var(--warn)'; tr.append(cell(d.shop_name), cell(d.region, 'muted'), cell(fmt(d.total), 'n'), cell(fmt(d.connected), 'n'), nr); st.append(tr); });
+
+  // งานที่ยังไม่ติดตั้ง
+  const it = $('issue-table'); it.replaceChildren();
+  const issues = rows.filter((r) => !r.connected && (r.remark || r.responded) && (!S.group || r.status_group === S.group));
+  if (!issues.length) msgRow(it, 5, 'ไม่มีงานในตัวกรองนี้');
+  issues.forEach((r) => { const tr = el('tr'); const tag = el('span', 'tag', r.status); tag.style.borderColor = GROUP_COLOR[r.status_group]; tr.append(cell(r.region, 'muted'), cell(r.shop_name), cell(tag), cell(r.remark ? r.remark_reason : 'ไม่มีหมายเหตุ'), cell(r.remark || '—', 'remark')); it.append(tr); });
+
+  renderLine(tabInfo);
+}
+
+function renderLine(tabInfo) {
+  const rows = S.detail.filter((r) => r.region === S.lineArea);
+  const box = $('line-box');
+  if (!rows.length) { box.textContent = 'ไม่มีงานใน Area นี้'; return; }
+  const k = kpi(rows);
+  const c = (g) => rows.filter((r) => r.status_group === g).length;
+  const reasonsM = d3.rollups(rows.filter((r) => !r.connected && r.remark), (v) => v.length, (r) => r.remark_reason).sort((a, b) => b[1] - a[1]);
+  const shopsM = d3.rollups(rows.filter((r) => !r.responded), (v) => v.length, (r) => r.shop_name).sort((a, b) => b[1] - a[1]);
+  const time = (S.loadedAt || new Date()).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+  const L = [];
+  L.push('📊 สรุป Pending Install TOL', `📍 พื้นที่: ${S.lineArea}`, `🗓 นัดติดตั้ง ${tabInfo ? thDate(tabInfo.iso) : '-'} (ข้อมูล ณ ${time} น.)`, '');
+  L.push(`งานนัดติดตั้งทั้งหมด ${fmt(k.total)} งาน`, `✅ ติดตั้งแล้ว ${fmt(k.connected)} งาน (${pct1(k.pct_connect)}%)`, `💬 ตอบกลับแล้ว ${fmt(k.responded)} งาน (${pct1(k.pct_response)}%)`, `⏳ ยังไม่ตอบกลับ ${fmt(k.no_response)} งาน`);
+  const notConn = k.total - k.connected;
+  if (notConn) {
+    L.push('', `งานที่ยังไม่ติดตั้ง ${fmt(notConn)} งาน`);
+    [['เลื่อนนัด / รอดำเนินการ', c('เลื่อนนัด / รอดำเนินการ')], ['ยกเลิก', c('ยกเลิก')], ['ติดต่อลูกค้าไม่ได้', c('ติดต่อลูกค้าไม่ได้')], ['ยังไม่ตอบกลับ', k.no_response]]
+      .forEach(([n, v]) => { if (v) L.push(`• ${n} ${fmt(v)} งาน`); });
+  }
+  if (reasonsM.length) { L.push('', 'สาเหตุจากหมายเหตุ'); reasonsM.forEach(([n, v]) => L.push(`• ${n} ${v} งาน`)); }
+  if (shopsM.length) { L.push('', 'ร้านที่ยังไม่ตอบกลับ'); shopsM.forEach(([n, v]) => L.push(`• ${n} ${v} งาน`)); }
+  L.push('', k.no_response ? 'รบกวนร้านที่ยังไม่ตอบกลับช่วยอัปเดตสถานะในชีตด้วยนะครับ/คะ 🙏' : 'ขอบคุณทุกร้านที่อัปเดตสถานะครบแล้ว 🙏');
+  box.textContent = L.join('\n');
+}
+
+function fillSelects() {
+  const areas = (S.monthly && S.monthly.length ? S.monthly.map((r) => r.region) : [...new Set(S.detail.map((r) => r.region))]);
+  const fa = $('f-area'); fa.replaceChildren(new Option('ทุกภาค', ''), ...areas.map((a) => new Option(a, a))); fa.value = S.area;
+  const fl = $('f-line-area'); fl.replaceChildren(...areas.map((a) => new Option(a, a))); fl.value = areas.includes(S.lineArea) ? S.lineArea : (areas[0] || '');
+  S.lineArea = fl.value;
+  const ft = $('f-tab'); ft.replaceChildren(...S.tabs.slice().reverse().map((t, i) => new Option(thDate(t.iso) + (i === 0 ? ' (ล่าสุด)' : ''), t.title))); ft.value = S.tab;
+}
+
+function showError(msg) { const e = $('error'); e.hidden = !msg; e.textContent = msg || ''; }
+
+async function loadAll() {
+  $('app').classList.add('loading'); $('status').textContent = 'กำลังโหลด…';
+  try {
+    const [tabs, monthly] = await Promise.all([findDayTabs(), loadMonthly().catch(() => null)]);
+    S.tabs = tabs; S.monthly = monthly;
+    if (!tabs.length) throw new Error('NOTABS');
+    if (!S.tabChosen || !tabs.some((t) => t.title === S.tab)) S.tab = tabs[tabs.length - 1].title;
+    S.detail = await loadDetail(S.tab);
+    S.loadedAt = new Date();
+    showError('');
+    fillSelects(); render();
+    $('status').textContent = `อัปเดต ${S.loadedAt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.`;
+  } catch (e) {
+    const m = e.message === 'ACCESS' ? 'เปิดชีตไม่ได้ ตรวจว่าชีตตั้งค่าแชร์เป็น “ทุกคนที่มีลิงก์ → ผู้มีสิทธิ์อ่าน” แล้ว'
+      : e.message === 'NOTABS' ? `ไม่พบแท็บชื่อ “${CONFIG.tabPrefix} <วัน> <เดือน>” ของเดือนนี้หรือเดือนก่อน`
+      : e.message === 'HEADER' ? `แท็บ ${S.tab} ไม่มีหัวตาราง SOURCES ที่แถว 19 ตามที่หน้านี้คาดไว้`
+      : 'โหลดข้อมูลไม่สำเร็จ ลองกดรีเฟรชอีกครั้ง';
+    showError(m); $('status').textContent = 'โหลดไม่สำเร็จ';
+  } finally { $('app').classList.remove('loading'); }
+}
+
+async function changeTab(title) {
+  S.tab = title; S.tabChosen = true; $('app').classList.add('loading');
+  try { S.detail = await loadDetail(title); S.loadedAt = new Date(); showError(''); render(); }
+  catch (e) { showError('โหลดแท็บนี้ไม่สำเร็จ'); }
+  finally { $('app').classList.remove('loading'); }
+}
+
+/* ===== ปุ่มและตัวเลือก ===== */
+$('f-area').addEventListener('change', (e) => { S.area = e.target.value; render(); });
+$('f-tab').addEventListener('change', (e) => changeTab(e.target.value));
+$('f-axis').addEventListener('change', (e) => { S.axis = e.target.value; drawTrend(); });
+$('f-sort').addEventListener('change', (e) => { S.sort = e.target.value; render(); });
+$('f-group').addEventListener('change', (e) => { S.group = e.target.value; render(); });
+$('f-onlypending').addEventListener('change', (e) => { S.onlyPending = e.target.checked; render(); });
+$('f-line-area').addEventListener('change', (e) => { S.lineArea = e.target.value; renderLine(S.tabs.find((t) => t.title === S.tab)); });
+$('refresh').addEventListener('click', loadAll);
+$('copy').addEventListener('click', async () => {
+  const text = $('line-box').textContent; let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    try { const r = document.createRange(); r.selectNodeContents($('line-box')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+  }
+  $('copied').hidden = !ok; $('copied').textContent = ok ? 'คัดลอกแล้ว' : 'คัดลอกไม่ได้ ให้เลือกข้อความแล้วกด Ctrl+C'; $('copied').hidden = false;
+  setTimeout(() => { $('copied').hidden = true; }, 2500);
+});
+function applyTheme(t) {
+  document.documentElement.classList.toggle('theme-light', t === 'light');
+  document.documentElement.classList.toggle('theme-dark', t === 'dark');
+  document.querySelectorAll('.seg [data-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === t)));
+}
+let theme = ''; try { theme = localStorage.getItem('pi-theme') || ''; } catch (e) {}
+applyTheme(theme);
+document.querySelectorAll('.seg [data-theme]').forEach((b) => b.addEventListener('click', () => { applyTheme(b.dataset.theme); try { localStorage.setItem('pi-theme', b.dataset.theme); } catch (e) {} }));
+let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(drawTrend, 150); });
+
+loadAll();
+if (CONFIG.autoRefreshMinutes > 0) setInterval(loadAll, CONFIG.autoRefreshMinutes * 60 * 1000);
+</script>
+</body>
+</html>
