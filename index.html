@@ -236,7 +236,7 @@ const CONFIG = {
   sheetId: '1Tm3pmXFDUVmFAycoiSbA312BYwe6Pj6h2x-8ZSdUT8A',
   tabPrefix: 'Pending WW',          // ชื่อแท็บรายวัน เช่น "Pending WW 1 December"
   summaryRange: 'E1:J18',           // ตารางสรุปรายภาคด้านบนของแท็บรายวัน
-  detailRange: 'B19:O3000',         // ตารางรายการงาน (แถวหัวตาราง SOURCES อยู่แถว 19)
+  detailRange: 'B20:O3000',         // ตารางรายการงาน (เริ่มแถว 20 ใต้แถวหัวตาราง ไม่ต้องมีหัวตาราง SOURCES ก็ได้)
   monthlyTab: 'Monthly Summary',
   monthlyRange: 'B5:G40',
   defaultLineArea: 'BMA IV - South East',
@@ -267,8 +267,8 @@ function parseCSV(s) {
   return rows;
 }
 
-async function sheetCSV(sheet, range) {
-  const url = `https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(sheet)}&range=${range}`;
+async function sheetCSV(sheet, range, headers = 1) {
+  const url = `https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?tqx=out:csv&headers=${headers}&sheet=${encodeURIComponent(sheet)}&range=${range}`;
   const r = await fetch(url, { cache: 'no-store' });
   const t = await r.text();
   if (!r.ok || /^\s*</.test(t)) throw new Error('ACCESS');
@@ -334,10 +334,12 @@ const RULES = [
 ].map(([n, p]) => [n, new RegExp(p, 'i')]);
 const remarkReason = (rm) => { if (!rm) return 'ไม่มีหมายเหตุ'; for (const [n, re] of RULES) if (re.test(rm)) return n; return 'เลื่อนนัด (ไม่ระบุสาเหตุ)'; };
 
+// อ่านรายการงาน: ใช้เฉพาะแถวที่มี Region และวันนัดเป็นวันที่ (ไม่พึ่งแถวหัวตาราง)
 async function loadDetail(tab) {
-  const rows = await sheetCSV(tab, CONFIG.detailRange);
-  if (txt((rows[0] || [])[0]) !== 'SOURCES') throw new Error('HEADER');
-  return rows.slice(1).filter((r) => txt(r[1])).map((r) => {
+  const rows = await sheetCSV(tab, CONFIG.detailRange, 0);
+  const data = rows.filter((r) => txt(r[1]) && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(txt(r[4])));
+  if (!data.length) throw new Error('HEADER');
+  return data.map((r) => {
     const status = txt(r[8]); const flag = txt(r[13]); const remark = txt(r[9]).replace(/\s+/g, ' ');
     return {
       region: txt(r[1]), shop_code: txt(r[2]), shop_name: txt(r[3]), appoint_date: iso(r[4]), tm_key_date: iso(r[5]), asset_num: txt(r[6]),
@@ -349,7 +351,7 @@ async function loadDetail(tab) {
 }
 
 /* ===== สถานะหน้า ===== */
-const S = { tabs: [], monthly: null, detail: [], area: '', tab: '', tabChosen: false, axis: '', sort: 'order', onlyPending: true, group: '', lineArea: CONFIG.defaultLineArea, loadedAt: null };
+const S = { tabs: [], details: {}, monthly: null, detail: [], area: '', tab: '', tabChosen: false, axis: '', sort: 'order', onlyPending: true, group: '', lineArea: CONFIG.defaultLineArea, loadedAt: null };
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const cell = (v, cls) => { const c = el('td', cls); if (v instanceof Node) c.append(v); else c.textContent = v; return c; };
@@ -389,11 +391,11 @@ function reasons(rows) {
 function trend() {
   const axis = S.axis || (S.tabs.length > 1 ? 'appoint' : 'tmkey');
   if (axis === 'appoint') {
-    const want = S.area || 'Total';
     return S.tabs.map((t) => {
-      const r = t.regions.find((x) => (want === 'Total' ? /^total$/i.test(x.region) : x.region === want));
-      if (!r) return null;
-      return { date: t.iso, total: r.total, connected: r.connected, responded_open: Math.max(0, r.responded - r.connected), no_response: Math.max(0, r.total - r.responded), pct_connect: r.total ? r.connected / r.total * 100 : 0 };
+      const rows = (S.details[t.title] || []).filter((r) => !S.area || r.region === S.area);
+      if (!rows.length) return null;
+      const total = rows.length, connected = d3.sum(rows, (r) => r.connected), responded = d3.sum(rows, (r) => r.responded);
+      return { date: t.iso, total, connected, responded_open: Math.max(0, responded - connected), no_response: total - responded, pct_connect: connected / total * 100 };
     }).filter(Boolean);
   }
   const m = new Map();
@@ -555,7 +557,11 @@ async function loadAll() {
     S.tabs = tabs; S.monthly = monthly;
     if (!tabs.length) throw new Error('NOTABS');
     if (!S.tabChosen || !tabs.some((t) => t.title === S.tab)) S.tab = tabs[tabs.length - 1].title;
-    S.detail = await loadDetail(S.tab);
+    const details = {}; const q = tabs.slice();
+    await Promise.all(Array.from({ length: 4 }, async () => { while (q.length) { const t = q.shift(); try { details[t.title] = await loadDetail(t.title); } catch (e) { if (e.message === 'ACCESS') throw e; details[t.title] = null; } } }));
+    S.details = details;
+    if (!details[S.tab]) throw new Error('HEADER');
+    S.detail = details[S.tab];
     S.loadedAt = new Date();
     showError('');
     fillSelects(); render();
@@ -563,7 +569,7 @@ async function loadAll() {
   } catch (e) {
     const m = e.message === 'ACCESS' ? 'เปิดชีตไม่ได้ ตรวจว่าชีตตั้งค่าแชร์เป็น “ทุกคนที่มีลิงก์ → ผู้มีสิทธิ์อ่าน” แล้ว'
       : e.message === 'NOTABS' ? `ไม่พบแท็บชื่อ “${CONFIG.tabPrefix} <วัน> <เดือน>” ของเดือนนี้หรือเดือนก่อน`
-      : e.message === 'HEADER' ? `แท็บ ${S.tab} ไม่มีหัวตาราง SOURCES ที่แถว 19 ตามที่หน้านี้คาดไว้`
+      : e.message === 'HEADER' ? `ไม่พบรายการงานในแท็บ ${S.tab} (คาดว่าข้อมูลเริ่มที่แถว 20 คอลัมน์ B:O)`
       : 'โหลดข้อมูลไม่สำเร็จ ลองกดรีเฟรชอีกครั้ง';
     showError(m); $('status').textContent = 'โหลดไม่สำเร็จ';
   } finally { $('app').classList.remove('loading'); }
@@ -571,7 +577,7 @@ async function loadAll() {
 
 async function changeTab(title) {
   S.tab = title; S.tabChosen = true; $('app').classList.add('loading');
-  try { S.detail = await loadDetail(title); S.loadedAt = new Date(); showError(''); render(); }
+  try { S.detail = S.details[title] || await loadDetail(title); S.details[title] = S.detail; showError(''); render(); }
   catch (e) { showError('โหลดแท็บนี้ไม่สำเร็จ'); }
   finally { $('app').classList.remove('loading'); }
 }
